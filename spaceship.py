@@ -198,9 +198,9 @@ def build_preprocessor(scale_numeric=True):
         ],
         remainder="drop",
     )
-# ==============================================================================
+
 # 4. PROTOCOLO ÚNICO DE AVALIAÇÃO
-# ==============================================================================
+
 X = train_df.drop(columns=["Transported"])
 y = train_df["Transported"].astype(int)
 X_test = test_df.copy()
@@ -315,4 +315,48 @@ print(f"\n[GridSearch] Melhor HistGradientBoosting: {grid_hgb.best_params_}")
 best_hgb = avaliar_e_registrar(
     "HistGradientBoosting", grid_hgb.best_estimator_, sub_filename="submission_2_hgb.csv"
 )
+# --- TENTATIVA 3: Rede Neural MLPClassifier (Família Redes Neurais) ---
+pipe_mlp = Pipeline([
+    ("fe", SpaceshipFeatureEngineer()),
+    ("prep", build_preprocessor(scale_numeric=True)),
+    ("clf", MLPClassifier(
+        max_iter=300,
+        early_stopping=True,
+        validation_fraction=0.15,
+        n_iter_no_change=15,
+        random_state=RANDOM_STATE,
+    )),
+])
+grid_mlp = GridSearchCV(
+    pipe_mlp,
+    param_grid={
+        "clf__hidden_layer_sizes": [(64, 32), (128, 64)],
+        "clf__alpha": [0.001, 0.01, 0.1],
+        "clf__learning_rate_init": [0.001, 0.003],
+    },
+    cv=cv,
+    scoring="accuracy",
+    n_jobs=-1,
+)
+grid_mlp.fit(X, y)
+print(f"\n[GridSearch] Melhor MLP: {grid_mlp.best_params_}")
+best_mlp = avaliar_e_registrar(
+    "Rede Neural MLP", grid_mlp.best_estimator_, sub_filename="submission_3_mlp.csv"
+)
+
+# Figura obrigatória para Redes Neurais: Curva de Perda e Acurácia de Validação por Época
+mlp_model = best_mlp.named_steps["clf"]
+fig, axes = plt.subplots(1, 2, figsize=(11, 4.2))
+axes[0].plot(mlp_model.loss_curve_, marker="o", markersize=3, color="#C44E52")
+axes[0].set_title("MLP — Curva de Perda (Log-Loss) por Época")
+axes[0].set_xlabel("Época")
+axes[0].set_ylabel("Perda (Treino)")
+
+axes[1].plot(mlp_model.validation_scores_, marker="o", markersize=3, color="#55A868")
+axes[1].set_title("MLP — Acurácia de Validação Interna por Época")
+axes[1].set_xlabel("Época")
+axes[1].set_ylabel("Acurácia (Early Stopping)")
+plt.tight_layout()
+plt.savefig(os.path.join(FIG_DIR, "fig_mlp_curva_perda.png"), dpi=150)
+plt.close()
 
