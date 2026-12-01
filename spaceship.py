@@ -360,3 +360,18 @@ plt.tight_layout()
 plt.savefig(os.path.join(FIG_DIR, "fig_mlp_curva_perda.png"), dpi=150)
 plt.close()
 
+# --- TENTATIVA 4 (BÔNUS): StackingClassifier (Combinação das 3 famílias) ---
+stacking = StackingClassifier(
+    estimators=[
+        ("lr", grid_lr.best_estimator_),
+        ("hgb", grid_hgb.best_estimator_),
+        ("mlp", grid_mlp.best_estimator_),
+    ],
+    final_estimator=LogisticRegression(C=1.0, random_state=RANDOM_STATE),
+    cv=5,
+    n_jobs=-1,
+)
+avaliar_e_registrar(
+    "Stacking Ensemble", stacking, sub_filename="submission_4_stacking.csv"
+)
+
