@@ -291,3 +291,28 @@ print(f"\n[GridSearch] Melhor Regressão Logística: {grid_lr.best_params_}")
 best_lr = avaliar_e_registrar(
     "Regressao Logistica", grid_lr.best_estimator_, sub_filename="submission_1_logreg.csv"
 )
+
+# --- TENTATIVA 2: HistGradientBoostingClassifier (Ensemble de Árvores) ---
+pipe_hgb = Pipeline([
+    ("fe", SpaceshipFeatureEngineer()),
+    ("prep", build_preprocessor(scale_numeric=False)),
+    ("clf", HistGradientBoostingClassifier(random_state=RANDOM_STATE)),
+])
+grid_hgb = GridSearchCV(
+    pipe_hgb,
+    param_grid={
+        "clf__learning_rate": [0.03, 0.06, 0.1],
+        "clf__max_leaf_nodes": [15, 31, 63],
+        "clf__min_samples_leaf": [20, 40],
+        "clf__l2_regularization": [0.0, 1.0],
+    },
+    cv=cv,
+    scoring="accuracy",
+    n_jobs=-1,
+)
+grid_hgb.fit(X, y)
+print(f"\n[GridSearch] Melhor HistGradientBoosting: {grid_hgb.best_params_}")
+best_hgb = avaliar_e_registrar(
+    "HistGradientBoosting", grid_hgb.best_estimator_, sub_filename="submission_2_hgb.csv"
+)
+
