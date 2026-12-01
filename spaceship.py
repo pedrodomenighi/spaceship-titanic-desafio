@@ -198,3 +198,96 @@ def build_preprocessor(scale_numeric=True):
         ],
         remainder="drop",
     )
+# ==============================================================================
+# 4. PROTOCOLO ÚNICO DE AVALIAÇÃO
+# ==============================================================================
+X = train_df.drop(columns=["Transported"])
+y = train_df["Transported"].astype(int)
+X_test = test_df.copy()
+
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
+
+resultados = []
+
+
+def avaliar_e_registrar(nome, estimador, sub_filename=None):
+    """Avalia o estimador no protocolo único (CV 5 folds), gera matriz de confusão e submissão."""
+    t0 = time.perf_counter()
+    cv_res = cross_validate(
+        estimador, X, y, cv=cv, scoring="accuracy", return_train_score=True, n_jobs=-1
+    )
+    oof_preds = cross_val_predict(estimador, X, y, cv=cv, n_jobs=-1)
+    estimador.fit(X, y)
+    elapsed = time.perf_counter() - t0
+
+    train_acc = cv_res["train_score"].mean()
+    val_acc = cv_res["test_score"].mean()
+    val_std = cv_res["test_score"].std()
+
+    print(f"\n{'='*65}")
+    print(f"MODELO: {nome}")
+    print(f"Acurácia Treino (CV):    {train_acc:.4f}")
+    print(f"Acurácia Validação (CV): {val_acc:.4f} ± {val_std:.4f}")
+    print(f"Tempo total (CV + fit):  {elapsed:.2f} s")
+    print("\nRelatório por Classe (Out-of-Fold):")
+    print(classification_report(y, oof_preds, target_names=["False", "True"], digits=4))
+
+    # Matriz de Confusão Out-of-Fold
+    cm = confusion_matrix(y, oof_preds)
+    disp = ConfusionMatrixDisplay(confusion_matrix=cm, display_labels=["False", "True"])
+    fig, ax = plt.subplots(figsize=(5, 4.5))
+    disp.plot(ax=ax, cmap="Blues", colorbar=False)
+    ax.set_title(f"Matriz de Confusão (CV 5-Fold) — {nome}")
+    plt.tight_layout()
+    safe_name = nome.lower().replace(" ", "_").replace("(", "").replace(")", "").replace("/", "_")
+    plt.savefig(os.path.join(FIG_DIR, f"cm_{safe_name}.png"), dpi=150)
+    plt.close()
+
+    # Geração do arquivo de submissão do Kaggle (Transported precisa ser booleano True/False)
+    if sub_filename:
+        test_preds = estimador.predict(X_test).astype(bool)
+        sub = pd.DataFrame({
+            "PassengerId": test_df["PassengerId"],
+            "Transported": test_preds,
+        })
+        sub_path = os.path.join(SUB_DIR, sub_filename)
+        sub.to_csv(sub_path, index=False)
+        print(f"Submissão salva em: {sub_path} (True={test_preds.mean():.2%})")
+
+    resultados.append({
+        "Tecnica": nome,
+        "Acuracia_Treino_CV": round(train_acc, 4),
+        "Acuracia_Validacao_CV": round(val_acc, 4),
+        "Desvio_Padrao_CV": round(val_std, 4),
+        "Tempo_s": round(elapsed, 2),
+    })
+    return estimador
+
+# 5. BASELINE + 3 TÉCNICAS DISTINTAS (+ 1 BÔNUS)
+
+# --- BASELINE: DummyClassifier ---
+pipe_dummy = Pipeline([
+    ("fe", SpaceshipFeatureEngineer()),
+    ("prep", build_preprocessor(scale_numeric=False)),
+    ("clf", DummyClassifier(strategy="most_frequent")),
+])
+avaliar_e_registrar("Baseline (Dummy)", pipe_dummy, sub_filename=None)
+
+# --- TENTATIVA 1: Regressão Logística (Família Linear) ---
+pipe_lr = Pipeline([
+    ("fe", SpaceshipFeatureEngineer()),
+    ("prep", build_preprocessor(scale_numeric=True)),
+    ("clf", LogisticRegression(max_iter=1000, random_state=RANDOM_STATE)),
+])
+grid_lr = GridSearchCV(
+    pipe_lr,
+    param_grid={"clf__C": [0.05, 0.2, 1.0, 5.0]},
+    cv=cv,
+    scoring="accuracy",
+    n_jobs=-1,
+)
+grid_lr.fit(X, y)
+print(f"\n[GridSearch] Melhor Regressão Logística: {grid_lr.best_params_}")
+best_lr = avaliar_e_registrar(
+    "Regressao Logistica", grid_lr.best_estimator_, sub_filename="submission_1_logreg.csv"
+)
