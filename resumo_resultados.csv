@@ -1,0 +1,6 @@
+Tecnica,Acuracia_Treino_CV,Acuracia_Validacao_CV,Desvio_Padrao_CV,Tempo_s
+Baseline (Dummy),0.5036,0.5036,0.0001,3.54
+Regressao Logistica,0.7758,0.7737,0.0117,1.94
+HistGradientBoosting,0.8506,0.8148,0.006,5.22
+Rede Neural MLP,0.8199,0.7977,0.009,17.68
+Stacking Ensemble,0.8376,0.8111,0.0083,130.18

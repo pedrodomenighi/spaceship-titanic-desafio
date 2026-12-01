@@ -375,3 +375,35 @@ avaliar_e_registrar(
     "Stacking Ensemble", stacking, sub_filename="submission_4_stacking.csv"
 )
 
+# 6. TABELA E GRÁFICO COMPARATIVO FINAL
+
+df_res = pd.DataFrame(resultados)
+print("\n" + "=" * 65)
+print("RESUMO COMPARATIVO (COPIAR PARA A TABELA DO RELATÓRIO):")
+print(df_res.to_string(index=False))
+df_res.to_csv("resumo_resultados.csv", index=False)
+
+# Gráfico comparativo Treino vs. Validação
+df_plot = df_res.melt(
+    id_vars="Tecnica",
+    value_vars=["Acuracia_Treino_CV", "Acuracia_Validacao_CV"],
+    var_name="Conjunto",
+    value_name="Acuracia",
+)
+df_plot["Conjunto"] = df_plot["Conjunto"].replace({
+    "Acuracia_Treino_CV": "Treino (CV)",
+    "Acuracia_Validacao_CV": "Validação (CV)",
+})
+
+plt.figure(figsize=(9.5, 5))
+ax = sns.barplot(data=df_plot, x="Tecnica", y="Acuracia", hue="Conjunto")
+plt.ylim(0.45, 0.92)
+plt.title("Comparação de Acurácia — Treino vs. Validação (5-Fold CV)")
+plt.xticks(rotation=15, ha="right")
+for container in ax.containers:
+    ax.bar_label(container, fmt="%.4f", fontsize=8, padding=2)
+plt.tight_layout()
+plt.savefig(os.path.join(FIG_DIR, "fig_comparacao_modelos.png"), dpi=150)
+plt.close()
+
+print("\nExecução concluída! Figuras salvas em ./figuras/ e submissões em ./submissoes/.")
