@@ -119,3 +119,82 @@ plt.close()
 # Verificação de regra determinística descoberta na EDA:
 cryo_spend_max = train_df.loc[train_df["CryoSleep"] == True, SPEND_COLS].sum(axis=1).max()
 print(f"\n[Achado EDA] Gasto máximo observado em passageiros com CryoSleep=True: {cryo_spend_max}")
+
+# 3. ENGENHARIA DE ATRIBUTOS SEM VAZAMENTO (PURAMENTE POR LINHA)
+
+class SpaceshipFeatureEngineer(BaseEstimator, TransformerMixin):
+    """
+    Executa transformações determinísticas linha a linha (sem estatísticas globais),
+    garantindo ausência total de vazamento de dados durante a validação cruzada.
+    """
+    def __init__(self):
+        self.spend_cols = ["RoomService", "FoodCourt", "ShoppingMall", "Spa", "VRDeck"]
+
+    def fit(self, X, y=None):
+        return self
+
+    def transform(self, X):
+        df = X.copy()
+
+        # 1. Decomposição de Cabin (Deck/Num/Side)
+        cabin_parts = df["Cabin"].astype("string").str.split("/", expand=True)
+        df["Deck"] = cabin_parts[0].replace("<NA>", np.nan)
+        df["CabinNum"] = pd.to_numeric(cabin_parts[1], errors="coerce")
+        df["Side"] = cabin_parts[2].replace("<NA>", np.nan)
+
+        # 2. Número do passageiro no grupo (gggg_pp -> pp)
+        id_parts = df["PassengerId"].astype("string").str.split("_", expand=True)
+        df["PersonInGroup"] = pd.to_numeric(id_parts[1], errors="coerce")
+
+        # 3. Conversão segura de booleanos com NaN para numérico (0.0 / 1.0 / NaN)
+        for bool_col in ["CryoSleep", "VIP"]:
+            df[bool_col] = df[bool_col].map({True: 1.0, False: 0.0, "True": 1.0, "False": 0.0})
+
+        # 4. Regras de consistência física descobertas na EDA (estritamente por linha):
+        #    - Em CryoSleep=1 ou Age<=12, todos os gastos são 0.
+        #    - Se houver gasto > 0, CryoSleep é obrigatoriamente 0.
+        known_spend_sum = df[self.spend_cols].sum(axis=1, min_count=1)
+        is_cryo_or_child = (df["CryoSleep"] == 1.0) | (df["Age"] <= 12)
+        for col in self.spend_cols:
+            df.loc[is_cryo_or_child & df[col].isna(), col] = 0.0
+
+        df.loc[(known_spend_sum > 0) & df["CryoSleep"].isna(), "CryoSleep"] = 0.0
+
+        # 5. Atributos derivados de gastos + transformação log1p para reduzir assimetria
+        df["TotalSpend"] = df[self.spend_cols].sum(axis=1)
+        df["HasSpent"] = (df["TotalSpend"] > 0).astype(float)
+        df["LogTotalSpend"] = np.log1p(df["TotalSpend"].clip(lower=0))
+
+        for col in self.spend_cols:
+            df[f"Log_{col}"] = np.log1p(df[col].clip(lower=0))
+
+        # 6. Remoção de identificadores de alta cardinalidade / colunas decompostas
+        cols_to_drop = ["PassengerId", "Cabin", "Name"] + self.spend_cols + ["TotalSpend"]
+        return df.drop(columns=cols_to_drop)
+
+
+NUM_COLS = [
+    "Age", "CabinNum", "PersonInGroup", "CryoSleep", "VIP", "HasSpent",
+    "LogTotalSpend", "Log_RoomService", "Log_FoodCourt",
+    "Log_ShoppingMall", "Log_Spa", "Log_VRDeck",
+]
+CAT_COLS = ["HomePlanet", "Destination", "Deck", "Side"]
+
+
+def build_preprocessor(scale_numeric=True):
+    num_steps = [("imputer", SimpleImputer(strategy="median"))]
+    if scale_numeric:
+        num_steps.append(("scaler", StandardScaler()))
+
+    cat_steps = [
+        ("imputer", SimpleImputer(strategy="most_frequent")),
+        ("onehot", OneHotEncoder(handle_unknown="ignore", sparse_output=False)),
+    ]
+
+    return ColumnTransformer(
+        transformers=[
+            ("num", Pipeline(num_steps), NUM_COLS),
+            ("cat", Pipeline(cat_steps), CAT_COLS),
+        ],
+        remainder="drop",
+    )
