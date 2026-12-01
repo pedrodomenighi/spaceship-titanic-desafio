@@ -65,3 +65,57 @@ print("\nTipos de dados:\n", train_df.dtypes)
 print("\nValores ausentes no treino (%):\n", (train_df.isna().mean() * 100).round(2))
 print("\nDistribuição da variável-alvo (Transported):")
 print(train_df["Transported"].value_counts(normalize=True).round(4))
+
+# 2. ANÁLISE EXPLORATÓRIA DOS DADOS (EDA) E GERAÇÃO DE FIGURAS
+
+SPEND_COLS = ["RoomService", "FoodCourt", "ShoppingMall", "Spa", "VRDeck"]
+
+# Figura 1: Balanceamento da variável-alvo e taxa por CryoSleep
+fig, axes = plt.subplots(1, 2, figsize=(11, 4.5))
+sns.countplot(data=train_df, x="Transported", ax=axes[0])
+axes[0].set_title("Distribuição da Variável-Alvo (Transported)")
+axes[0].set_ylabel("Quantidade de Passageiros")
+
+cryo_rate = train_df.groupby("CryoSleep", dropna=False)["Transported"].mean().reset_index()
+cryo_rate["CryoSleep"] = cryo_rate["CryoSleep"].astype(str)
+sns.barplot(data=cryo_rate, x="CryoSleep", y="Transported", ax=axes[1])
+axes[1].set_title("Taxa de Transporte por CryoSleep")
+axes[1].set_ylabel("Proporção Transported = True")
+axes[1].set_ylim(0, 1)
+plt.tight_layout()
+plt.savefig(os.path.join(FIG_DIR, "fig1_alvo_e_cryosleep.png"), dpi=150)
+plt.close()
+
+# Figura 2: Valores ausentes por atributo
+missing_pct = (train_df.drop(columns=["Transported"]).isna().mean() * 100).sort_values(ascending=True)
+plt.figure(figsize=(8, 5))
+missing_pct.plot(kind="barh", color="#4C72B0")
+plt.title("Percentual de Valores Ausentes por Atributo (Treino)")
+plt.xlabel("Ausentes (%)")
+plt.tight_layout()
+plt.savefig(os.path.join(FIG_DIR, "fig2_ausentes.png"), dpi=150)
+plt.close()
+
+# Figura 3: Gastos (escala log) vs. Transported e Deck/Side
+eda_tmp = train_df.copy()
+eda_tmp["TotalSpend"] = eda_tmp[SPEND_COLS].sum(axis=1)
+eda_tmp["LogTotalSpend"] = np.log1p(eda_tmp["TotalSpend"])
+cabin_split = eda_tmp["Cabin"].str.split("/", expand=True)
+eda_tmp["Deck"] = cabin_split[0]
+eda_tmp["Side"] = cabin_split[2]
+
+fig, axes = plt.subplots(1, 2, figsize=(12, 4.5))
+sns.boxplot(data=eda_tmp, x="Transported", y="LogTotalSpend", ax=axes[0])
+axes[0].set_title("Distribuição de log(1 + Gasto Total) por Classe")
+
+deck_rate = eda_tmp.groupby("Deck")["Transported"].mean().reset_index().sort_values("Deck")
+sns.barplot(data=deck_rate, x="Deck", y="Transported", ax=axes[1])
+axes[1].set_title("Taxa de Transporte por Convés (Cabin Deck)")
+axes[1].set_ylim(0, 1)
+plt.tight_layout()
+plt.savefig(os.path.join(FIG_DIR, "fig3_gastos_e_deck.png"), dpi=150)
+plt.close()
+
+# Verificação de regra determinística descoberta na EDA:
+cryo_spend_max = train_df.loc[train_df["CryoSleep"] == True, SPEND_COLS].sum(axis=1).max()
+print(f"\n[Achado EDA] Gasto máximo observado em passageiros com CryoSleep=True: {cryo_spend_max}")
