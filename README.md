@@ -1,11 +1,10 @@
 # Spaceship Titanic — Comparação Crítica de Modelos de Aprendizado de Máquina
 
-Trabalho prático em trio para a disciplina de Aprendizado de Máquina, aplicado ao desafio **Spaceship Titanic** do Kaggle (classificação binária avaliada por **Acurácia**).
+Trabalho prático em dupla para a disciplina de Aprendizado de Máquina, aplicado ao desafio **Spaceship Titanic** do Kaggle (classificação binária avaliada por **Acurácia**).
 
 ## Integrantes
 - [Carlos Henrique Güllich Scherer]
 - [Pedro Rafael Domenighi]
-- 
 
 ## Obtenção dos Dados
 Os dados não estão incluídos neste repositório conforme as regras da disciplina. Baixe `train.csv` e `test.csv` na página oficial do desafio no Kaggle (`spaceship-titanic`), após aceitar as regras, e salve-os na pasta `data/`:
