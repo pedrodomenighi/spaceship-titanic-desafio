@@ -18,7 +18,7 @@ data/
    pip install -r requirements.txt
 
 2. Execute o pipeline completo (semente fixa = 42):
-   python spaceship_titanic_pipeline.py
+   python spaceship.py
 
 ## Saídas Geradas
 - `figuras/`: gráficos da EDA, matrizes de confusão por técnica, curva de perda/validação da MLP e gráfico comparativo final.
